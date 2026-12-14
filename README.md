@@ -1,4 +1,3 @@
-
 <div align="center">
   <img src="img/icone-nexto-ia.png" alt="Ícone Nexo IA" width="90" />
   <h1>Nexo — Agente de Suporte Técnico com IA</h1>
