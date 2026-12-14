@@ -1,4 +1,4 @@
-const API_BASE_URL = "";
+const API_BASE_URL = "https://nexo-suporte-api.onrender.com";
 const WELCOME_MESSAGE = "Olá! Sou o assistente virtual da Nexo. Como posso ajudar você hoje?";
 const SESSION_STORAGE_KEY = "nexo-support-session-id";
 const messagesElement = document.querySelector("#messages");
