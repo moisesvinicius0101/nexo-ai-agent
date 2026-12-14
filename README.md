@@ -15,11 +15,10 @@
   </p>
 
   <p>
-    <a href="https://vercel.app" target="_blank"><strong>🌐 Acessar Aplicação ao Vivo (Vercel)</strong></a> •
+    <a href="https://nexo-ai-agent-front.vercel.app" target="_blank"><strong>🌐 Acessar Aplicação ao Vivo (Vercel)</strong></a> •
     <a href="https://onrender.com" target="_blank"><strong>📄 Documentação da API (Swagger)</strong></a>
   </p>
 </div>
-
 ---
 
 ## 📸 Demonstração
