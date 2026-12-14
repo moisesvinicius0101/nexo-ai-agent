@@ -1,0 +1,14 @@
+venv/
+.venv/
+__pycache__/
+.env
+.env.*
+!.env.example
+*.pyc
+.pytest_cache/
+.mypy_cache/
+*.log
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal

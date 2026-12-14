@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7fb">
+    <meta name="description" content="Converse com o suporte técnico e acompanhe seus chamados.">
+    <title>Suporte — central de atendimento</title>
+    <link rel="stylesheet" href="/assets/styles.css">
+    <script src="/assets/app.js" defer></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <aside class="sidebar" aria-label="Informações do atendimento">
+        <a class="brand" href="/" aria-label="Central de suporte">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4.75 12a7.25 7.25 0 0 1 14.5 0v4.25a2 2 0 0 1-2 2h-1.5v-6h3.48M4.77 12h3.48v6h-1.5a2 2 0 0 1-2-2V12Zm6.23 7.5h2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="brand-name">nexo<span>.</span></span>
+        </a>
+
+        <div class="sidebar-copy">
+          <span class="eyebrow">CENTRAL DE AJUDA</span>
+          <h1>Estamos aqui<br>para ajudar.</h1>
+          <p>Resolva suas dúvidas e acompanhe seus chamados em um só lugar.</p>
+        </div>
+
+        <section class="support-card" aria-label="Horário do suporte humano">
+          <span class="support-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.25" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.5v4.75l3 1.75" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <div>
+            <strong>Suporte humano</strong>
+            <span>Todos os dias, das 08h às 18h</span>
+          </div>
+        </section>
+
+        <div class="sidebar-footer">
+          <span class="footer-dot" aria-hidden="true"></span>
+          <span>Seus dados são tratados com segurança</span>
+        </div>
+      </aside>
+
+      <section class="chat-panel" aria-label="Conversa com o suporte">
+        <header class="chat-header">
+          <div class="agent-profile">
+            <div class="agent-avatar" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M4.75 12a7.25 7.25 0 0 1 14.5 0v4.25a2 2 0 0 1-2 2h-1.5v-6h3.48M4.77 12h3.48v6h-1.5a2 2 0 0 1-2-2V12Zm6.23 7.5h2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="avatar-status"></span>
+            </div>
+            <div class="agent-details">
+              <strong>Assistente Nexo</strong>
+              <span><i class="online-dot"></i> Responde na hora</span>
+            </div>
+          </div>
+          <button class="new-chat-button" id="new-chat" type="button" title="Começar uma nova conversa">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span>Nova conversa</span>
+          </button>
+        </header>
+
+        <div class="conversation-meta">
+          <span class="meta-line"></span>
+          <span>ATENDIMENTO <span id="session-label"></span></span>
+          <span class="meta-line"></span>
+        </div>
+
+        <div class="messages" id="messages" aria-live="polite" aria-label="Mensagens da conversa"></div>
+        <div class="suggestions" id="suggestions" aria-label="Sugestões de perguntas">
+          <button type="button" data-prompt="Quero consultar um chamado">Consultar um chamado <span aria-hidden="true">↗</span></button>
+          <button type="button" data-prompt="Preciso abrir um chamado">Abrir um chamado <span aria-hidden="true">↗</span></button>
+          <button type="button" data-prompt="Qual é o horário do suporte?">Horário do suporte <span aria-hidden="true">↗</span></button>
+        </div>
+
+        <form class="composer" id="chat-form">
+          <label class="sr-only" for="message-input">Escreva sua mensagem</label>
+          <textarea id="message-input" name="mensagem" rows="1" maxlength="4000" placeholder="Escreva sua mensagem..." required></textarea>
+          <div class="composer-bottom">
+            <span class="composer-hint">Pressione <kbd>Enter</kbd> para enviar · <kbd>Shift + Enter</kbd> para pular linha</span>
+            <button class="send-button" id="send-button" type="submit" aria-label="Enviar mensagem">
+              <span>Enviar</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </form>
+        <p class="disclaimer">O assistente pode cometer erros. Não compartilhe dados sensíveis.</p>
+      </section>
+    </main>
+  </body>
+</html>
