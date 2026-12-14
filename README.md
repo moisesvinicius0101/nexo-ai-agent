@@ -6,12 +6,12 @@
   </p>
 
   <p>
-    <img src="https://shields.io" alt="Python 3.12" />
-    <img src="https://shields.io" alt="FastAPI" />
-    <img src="https://shields.io" alt="LangGraph" />
-    <img src="https://shields.io" alt="Groq API" />
-    <img src="https://shields.io" alt="PostgreSQL" />
-    <img src="https://shields.io" alt="SQLAlchemy" />
+    <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12" />
+    <img src="https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white" alt="FastAPI" />
+    <img src="https://img.shields.io/badge/LangGraph-Agent_Framework-1C3C3C" alt="LangGraph" />
+    <img src="https://img.shields.io/badge/Groq-API-F55036?logo=groq&logoColor=white" alt="Groq API" />
+    <img src="https://img.shields.io/badge/PostgreSQL-Database-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL" />
+    <img src="https://img.shields.io/badge/SQLAlchemy-ORM-D71F00" alt="SQLAlchemy" />
   </p>
 
   <p>
