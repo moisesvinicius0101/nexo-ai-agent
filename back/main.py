@@ -1,20 +1,21 @@
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated
-from uuid import UUID
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, StringConstraints
-from sqlalchemy import select, text
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from sqlalchemy import select
 
-from .agent import agente_suporte
+from .agents.agent import agente_suporte
 from .database import Base, SessionLocal, engine
-from .models import Conversa, Mensagem
+from .limite import limiter
+from .models.agent import Conversa, Mensagem
+from .routes.auth import router as auth_router
+from .schemas.chat import MensagemRequest, MensagemResponse
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 FRONT_DIR = PROJECT_DIR / "front"
@@ -39,13 +40,16 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.include_router(auth_router)
 app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 

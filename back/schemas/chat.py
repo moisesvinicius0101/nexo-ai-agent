@@ -1,6 +1,7 @@
 
+from datetime import datetime
+from typing import Annotated
 from pydantic import BaseModel, ConfigDict
-from pydantic.annotated_types import Annotated
 from pydantic.constraints import StringConstraints
 from uuid import UUID
 

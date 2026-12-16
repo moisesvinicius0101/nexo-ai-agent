@@ -1,13 +1,15 @@
 
-
 from pydantic import (
     BaseModel,
     ConfigDict,
     EmailStr,
     Field,
     SecretStr,
-    field_validator,
+    field_validator
 )
+
+from datetime import datetime
+from typing import Annotated, Literal
 
 Name = Annotated[
     str,
@@ -72,3 +74,9 @@ class UserResponse(BaseModel):
     name: str
     email: EmailStr
     created_at: datetime
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
