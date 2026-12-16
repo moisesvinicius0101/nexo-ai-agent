@@ -1,40 +1,40 @@
+
+from collections.abc import Generator
 import os
-from pathlib import Path
-
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, event
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+load_dotenv()
+
+# Configuração do banco de dados
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL não definida")
+
+engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 
 
-PROJECT_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(PROJECT_DIR / ".env")
-
-DATABASE_URL = os.getenv("DATABASE_URL") or "sqlite:///./nexo_suporte.db"
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
-
-engine_options = {}
-if DATABASE_URL.startswith("sqlite:"):
-    engine_options["connect_args"] = {"check_same_thread": False}
-
-ENGINE_URL = DATABASE_URL
-if DATABASE_URL.startswith("postgresql://"):
-    ENGINE_URL = DATABASE_URL.replace(
-        "postgresql://", "postgresql+psycopg2://", 1
-    )
-
-engine = create_engine(ENGINE_URL, **engine_options)
-
-if DATABASE_URL.startswith("sqlite:"):
-    @event.listens_for(engine, "connect")
-    def habilitar_chaves_estrangeiras_sqlite(connection, _record):
-        cursor = connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
+# Configuração das sessões
+SessionLocal = sessionmaker(
+    bind=engine,
+    autoflush=False,
+    autocommit=False
+)
 
 
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-
-
+# Classe base dos models
 class Base(DeclarativeBase):
     pass
+
+
+# Dependência para conexão com o banco
+def get_db() -> Generator[Session, None, None]:
+    db = SessionLocal()
+
+    try:
+        yield db
+    finally:
+        db.close()
