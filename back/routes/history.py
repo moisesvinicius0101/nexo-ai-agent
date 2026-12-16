@@ -1,44 +1,45 @@
-
-from fastapi import APIRouter
-from sqlalchemy import select, text
-from sqlalchemy.orm import Session
+from typing import Annotated
 from uuid import UUID
-from datetime import timezone
-from ..database import SessionLocal
-from ..models.agent import Conversa, Mensagem
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..database import get_db
+from ..limite import limiter
+from ..models import Chat, Message
 from ..schemas.history import MensagemHistorico
+from ..security import OptionalUserDep
 
 
-app = APIRouter(prefix="/history", tags=["history"])
+DbSession = Annotated[Session, Depends(get_db)]
+router = APIRouter(tags=["Histórico"])
 
 
+@router.get(
+    "/historico/{session_id}",
+    response_model=list[MensagemHistorico],
+)
+@limiter.limit("60/minute")
+def obter_historico(
+    request: Request,
+    response: Response,
+    session_id: UUID,
+    db: DbSession,
+    usuario: OptionalUserDep,
+) -> list[MensagemHistorico]:
+    chat = db.scalar(select(Chat).where(Chat.session_id == str(session_id)))
+    if chat is None:
+        return []
 
+    if chat.user_id is not None and (
+        usuario is None or chat.user_id != usuario.id
+    ):
+        raise HTTPException(status_code=404, detail="Conversa não encontrada.")
 
-@app.get("/historico/{session_id}", response_model=list[MensagemHistorico])
-def obter_historico(session_id: UUID):
-    with SessionLocal() as session:
-        conversa = session.scalar(
-            select(Conversa).where(Conversa.session_id == str(session_id))
-        )
-        if conversa is None:
-            return []
-        mensagens = session.scalars(
-            select(Mensagem)
-            .where(Mensagem.conversa_id == conversa.id)
-            .order_by(Mensagem.id)
-        ).all()
-
-    return [
-        MensagemHistorico(
-            id=mensagem.id,
-            papel=mensagem.papel,
-            conteudo=mensagem.conteudo,
-            ferramenta=mensagem.ferramenta,
-            criado_em=(
-                mensagem.criado_em.replace(tzinfo=timezone.utc)
-                if mensagem.criado_em.tzinfo is None
-                else mensagem.criado_em
-            ),
-        )
-        for mensagem in mensagens
-    ]
+    mensagens = db.scalars(
+        select(Message)
+        .where(Message.chat_id == chat.id)
+        .order_by(Message.id)
+    ).all()
+    return [MensagemHistorico.model_validate(mensagem) for mensagem in mensagens]

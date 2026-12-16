@@ -55,12 +55,14 @@ O **Nexo** é um agente de inteligência artificial desenvolvido para automatiza
 ```text
 nexo-ai-agent/
 ├── back/
-│   ├── agent.py            # Configuração do LLM, prompt guardrail e agente LangGraph
-│   ├── database.py         # Conexão SQLAlchemy (SQLite local / PostgreSQL produção)
-│   ├── main.py             # Rotas FastAPI, CORS e persistência de histórico
-│   ├── models.py           # Modelos ORM (usuarios, chamados, conversas, mensagens)
-│   ├── tools.py            # Ferramentas (@tool) executadas autonomamente pelo agente
+│   ├── agents/             # Agente LangGraph e prompt
+│   ├── models/             # users, chats, messages e tickets
+│   ├── routes/             # Rotas FastAPI
+│   ├── services/           # Regras de negócio
+│   ├── tools/              # Ferramentas do agente
+│   ├── database.py         # Conexão SQLAlchemy
 │   └── requirements.txt    # Dependências do backend
+├── alembic/                # Migrações versionadas do banco
 ├── front/
 │   ├── assets/             # Estilos CSS e lógica JS de integração com a API
 │   ├── index.html          # Interface responsiva do chat
@@ -103,14 +105,23 @@ Copie o arquivo `.env.example` para `.env` na raiz do projeto e insira sua chave
 ```env
 GROQ_API_KEY=gsk_sua_chave_aqui
 DATABASE_URL=sqlite:///./nexo_suporte.db
-ALLOWED_ORIGINS=*
+ALLOWED_ORIGINS=https://nexo-ai-agent-front.vercel.app,http://localhost:3000,http://127.0.0.1:8000
+SECRET_KEY=
 ```
 
-### 5. Inicie o servidor
+Gere uma chave segura para `SECRET_KEY` com:
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+### 5. Crie/atualize o esquema e inicie o servidor
 ```bash
+alembic upgrade head
 uvicorn back.main:app --reload
 ```
-Acesse **`http://127.0.0.1:8000`** no navegador para utilizar o chat ou **`http://127.0.0`** para explorar a documentação interativa (Swagger).
+Acesse **`http://127.0.0.1:8000`** para utilizar o chat e **`http://127.0.0.1:8000/docs`** para explorar a documentação interativa (Swagger).
+
+Em produção, o deploy executa `alembic upgrade head` antes de iniciar a API. A migração cria `users`, `chats`, `messages` e `tickets`; também copia dados das tabelas legadas `conversas`, `mensagens` e `chamados`, sem apagá-las. Confira o esquema atual do Neon e faça um backup antes do primeiro deploy.
 
 ---
 
@@ -119,14 +130,15 @@ Acesse **`http://127.0.0.1:8000`** no navegador para utilizar o chat ou **`http:
 | Método | Rota | Descrição |
 | :--- | :--- | :--- |
 | `POST` | `/api/chat` | Envia uma mensagem (`session_id`, `mensagem`) para o agente e retorna a resposta e ferramentas acionadas. |
-| `GET` | `/historico/{session_id}` | Recupera todo o histórico de mensagens persistido para a sessão informada. |
+| `GET` | `/historico/{session_id}` | Recupera o histórico da sessão; conversas associadas a usuário exigem o token desse usuário. |
 | `GET` | `/health` | Verifica o status da API e a conectividade com o banco de dados. |
 
 ---
 
 ## 🔒 Boas Práticas de Segurança
-- Variáveis sensíveis (`GROQ_API_KEY` e `DATABASE_URL`) isoladas via `.env` e protegidas pelo `.gitignore`.
-- Política de **CORS** configurada em produção para aceitar requisições exclusivamente do domínio oficial do frontend na Vercel.
+- Variáveis sensíveis (`GROQ_API_KEY`, `DATABASE_URL` e `SECRET_KEY`) isoladas via `.env` e protegidas pelo `.gitignore`.
+- **CORS** exige origens explícitas; não use `*` em produção.
+- Conversas autenticadas ficam vinculadas ao usuário; IDs de sessão anônimos são UUIDs aleatórios e não substituem autenticação para dados sensíveis.
 - Cabeçalhos de segurança e *Content Security Policy (CSP)* definidos no `vercel.json`.
 
 ---

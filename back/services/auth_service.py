@@ -2,6 +2,7 @@
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..models.user import User
@@ -42,9 +43,16 @@ class AuthService:
         )
 
         self.db.add(usuario)
-        self.db.commit()
-        self.db.refresh(usuario)
+        try:
+            self.db.commit()
+        except IntegrityError as error:
+            self.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Este email já está cadastrado.",
+            ) from error
 
+        self.db.refresh(usuario)
         return usuario
     
     

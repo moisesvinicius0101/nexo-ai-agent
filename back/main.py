@@ -1,5 +1,4 @@
 import os
-from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -8,41 +7,38 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from sqlalchemy import select
 
-from .agents.agent import agente_suporte
-from .database import Base, SessionLocal, engine
 from .limite import limiter
-from .models.agent import Conversa, Mensagem
 from .routes.auth import router as auth_router
-from .schemas.chat import MensagemRequest, MensagemResponse
+from .routes.chat import router as chat_router
+from .routes.history import router as history_router
+from .routes.ticket import router as health_router
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 FRONT_DIR = PROJECT_DIR / "front"
 ASSETS_DIR = FRONT_DIR / "assets"
+DEFAULT_ORIGINS = (
+    "https://nexo-ai-agent-front.vercel.app,"
+    "http://localhost:3000,"
+    "http://127.0.0.1:8000"
+)
 ALLOWED_ORIGINS = [
     origin.strip().rstrip("/")
-    for origin in os.getenv("ALLOWED_ORIGINS", "*").split(",")
+    for origin in os.getenv("ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",")
     if origin.strip()
 ]
-if not ALLOWED_ORIGINS:
-    ALLOWED_ORIGINS = ["*"]
+if not ALLOWED_ORIGINS or "*" in ALLOWED_ORIGINS:
+    raise RuntimeError(
+        "ALLOWED_ORIGINS deve conter origens explícitas; curingas não são permitidos."
+    )
 
-
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    yield
-
-
-app = FastAPI(
-    title="Agente de Suporte IA",
-    version="1.0.0",
-    lifespan=lifespan,
-)
+app = FastAPI(title="Agente de Suporte IA", version="1.0.0")
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.include_router(auth_router)
+app.include_router(chat_router)
+app.include_router(history_router)
+app.include_router(health_router)
 app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
 app.add_middleware(
     CORSMiddleware,
@@ -64,7 +60,7 @@ async def adicionar_cabecalhos_seguros(request: Request, call_next):
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             "base-uri 'self'; "
-            "connect-src 'self'; "
+            "connect-src 'self' https://nexo-suporte-api.onrender.com; "
             "font-src 'self'; "
             "form-action 'self'; "
             "frame-ancestors 'none'; "
@@ -73,91 +69,14 @@ async def adicionar_cabecalhos_seguros(request: Request, call_next):
             "script-src 'self'; "
             "style-src 'self'"
         )
-    if request.url.path in {"/api/chat", "/chat"} or request.url.path.startswith("/historico/"):
+    if (
+        request.url.path in {"/api/chat", "/chat"}
+        or request.url.path.startswith("/historico/")
+    ):
         response.headers["Cache-Control"] = "no-store"
     return response
 
 
 @app.get("/", include_in_schema=False)
-def servir_frontend():
+def servir_frontend() -> FileResponse:
     return FileResponse(FRONT_DIR / "index.html")
-
-
-# Coração do endpoint de chat para interagir com o agente de suporte IA
-@app.post("/api/chat", response_model=MensagemResponse)
-@app.post("/chat", response_model=MensagemResponse, include_in_schema=False)
-def conversar_com_agente(payload: MensagemRequest):
-    session_id = str(payload.session_id)
-    with SessionLocal.begin() as session:
-        conversa = session.scalar(
-            select(Conversa).where(Conversa.session_id == session_id)
-        )
-        if conversa is None:
-            conversa = Conversa(session_id=session_id)
-            session.add(conversa)
-            session.flush()
-
-        conversa_id = conversa.id
-        historico = session.scalars(
-            select(Mensagem)
-            .where(
-                Mensagem.conversa_id == conversa_id,
-                Mensagem.papel.in_(("user", "assistant")),
-            )
-            .order_by(Mensagem.id)
-        ).all()
-        contexto = [(mensagem.papel, mensagem.conteudo) for mensagem in historico]
-        session.add(
-            Mensagem(
-                conversa_id=conversa_id,
-                papel="user",
-                conteudo=payload.mensagem,
-            )
-        )
-
-    contexto_agente = contexto[-40:]
-
-    resultado = agente_suporte.invoke(
-        {"messages": [*contexto_agente, ("user", payload.mensagem)]},
-    )
-
-    mensagens = resultado["messages"]
-    resposta_final = mensagens[-1].content
-    mensagens_novas = mensagens[len(contexto_agente) + 1 :]
-
-    ferramentas_usadas = []
-    for msg in mensagens_novas:
-        if hasattr(msg, "tool_calls") and msg.tool_calls:
-            for call in msg.tool_calls:
-                nome_ferramenta = call.get("name")
-                if nome_ferramenta and nome_ferramenta not in ferramentas_usadas:
-                    ferramentas_usadas.append(nome_ferramenta)
-
-    with SessionLocal.begin() as session:
-        for msg in mensagens_novas:
-            if getattr(msg, "type", None) == "tool":
-                conteudo = msg.content
-                if not isinstance(conteudo, str):
-                    conteudo = str(conteudo)
-                nome_ferramenta = getattr(msg, "name", None)
-                session.add(
-                    Mensagem(
-                        conversa_id=conversa_id,
-                        papel="tool",
-                        conteudo=conteudo,
-                        ferramenta=nome_ferramenta[:50] if nome_ferramenta else None,
-                    )
-                )
-        session.add(
-            Mensagem(
-                conversa_id=conversa_id,
-                papel="assistant",
-                conteudo=resposta_final,
-                ferramenta=", ".join(ferramentas_usadas)[:50] or None,
-            )
-        )
-
-    return MensagemResponse(
-        resposta=resposta_final,
-        ferramentas_usadas=ferramentas_usadas,
-    )
