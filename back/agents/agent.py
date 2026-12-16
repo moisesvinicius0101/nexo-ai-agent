@@ -3,6 +3,7 @@ from functools import lru_cache
 
 from langchain_groq import ChatGroq
 from langgraph.prebuilt import create_react_agent
+from langgraph.prebuilt.chat_agent_executor import AgentState as ReActAgentState
 
 from .prompts import system_prompt
 from ..tools.tickets import (
@@ -10,6 +11,11 @@ from ..tools.tickets import (
     consultar_chamado,
     verificar_horario_atendimento,
 )
+
+
+class UserAgentState(ReActAgentState, total=False):
+    user_id: int
+    user_name: str
 
 
 @lru_cache(maxsize=1)
@@ -26,5 +32,6 @@ def get_agent():
     return create_react_agent(
         model=model,
         tools=[consultar_chamado, abrir_chamado, verificar_horario_atendimento],
+        state_schema=UserAgentState,
         state_modifier=system_prompt,
     )

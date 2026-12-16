@@ -3,19 +3,24 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from langchain_core.messages import AIMessage
+from langgraph.prebuilt import ToolNode
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from back.agents.agent import get_agent
 from back.database import Base, get_db
 from back.main import app
+from back.models import Ticket, User
 from back.routes.chat import _get_chat_agent
 from back.tools import tickets as ticket_tools
 
 
 class FakeAgent:
     def invoke(self, input):
+        assert isinstance(input.get("user_id"), int)
+        assert input.get("user_name") == "Pessoa Teste"
         messages = [
             SimpleNamespace(
                 type="human" if role == "user" else "ai",
@@ -95,8 +100,14 @@ def test_authenticated_chat_history_is_only_visible_to_owner(
     assert response.json()["resposta"] == "Resposta de teste"
     assert response.headers["cache-control"] == "no-store"
 
-    history_url = f"/historico/{session_id}"
-    assert client.get(history_url).status_code == 404
+    history_url = f"/history/{session_id}"
+    other_chat_response = client.post(
+        "/api/chat",
+        headers={"Authorization": f"Bearer {other_token}"},
+        json={"session_id": session_id, "mensagem": "Ver conversa alheia"},
+    )
+    assert other_chat_response.status_code == 404
+    assert client.get(history_url).status_code == 401
     assert client.get(
         history_url,
         headers={"Authorization": f"Bearer {other_token}"},
@@ -111,9 +122,14 @@ def test_authenticated_chat_history_is_only_visible_to_owner(
         "user",
         "assistant",
     ]
+    legacy_history = client.get(
+        f"/historico/{session_id}",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert legacy_history.status_code == 200
 
 
-def test_anonymous_chat_uses_uuid_session_and_persists_messages(
+def test_chat_and_history_require_authentication(
     client: TestClient,
 ) -> None:
     session_id = str(uuid4())
@@ -121,19 +137,17 @@ def test_anonymous_chat_uses_uuid_session_and_persists_messages(
         "/api/chat",
         json={"session_id": session_id, "mensagem": "Preciso de ajuda"},
     )
-    assert response.status_code == 200
-
-    history = client.get(f"/historico/{session_id}")
-    assert history.status_code == 200
-    assert len(history.json()) == 2
-    assert history.json()[-1]["content"] == "Resposta de teste"
+    assert response.status_code == 401
+    assert client.get(f"/history/{session_id}").status_code == 401
 
 
 def test_chat_request_rejects_extra_fields_and_invalid_session(
     client: TestClient,
 ) -> None:
+    token = register_and_login(client, "validation@example.com")
     response = client.post(
         "/api/chat",
+        headers={"Authorization": f"Bearer {token}"},
         json={"session_id": "not-a-uuid", "mensagem": "Oi", "user_id": 1},
     )
     assert response.status_code == 422
@@ -147,8 +161,10 @@ def test_chat_reports_missing_groq_configuration(
     monkeypatch.setenv("GROQ_API_KEY", "")
     get_agent.cache_clear()
 
+    token = register_and_login(client, "groq@example.com")
     response = client.post(
         "/api/chat",
+        headers={"Authorization": f"Bearer {token}"},
         json={"session_id": str(uuid4()), "mensagem": "Olá"},
     )
     assert response.status_code == 503
@@ -163,7 +179,9 @@ def test_models_use_users_chats_messages_and_tickets() -> None:
     }
 
 
-def test_ticket_tool_creates_code_within_database_limit(monkeypatch) -> None:
+def test_ticket_tools_are_scoped_to_authenticated_user_and_use_account_name(
+    monkeypatch,
+) -> None:
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -173,11 +191,70 @@ def test_ticket_tool_creates_code_within_database_limit(monkeypatch) -> None:
     test_session = sessionmaker(bind=engine, expire_on_commit=False)
     monkeypatch.setattr(ticket_tools, "SessionLocal", test_session)
 
-    result = ticket_tools.abrir_chamado.invoke(
-        {
-            "nome_cliente": "Pessoa Teste",
-            "descricao_problema": "Falha ao acessar o sistema.",
-        }
+    with test_session.begin() as session:
+        owner = User(name="Dona do chamado", email="owner@example.com", password="hash")
+        other = User(name="Outra pessoa", email="other@example.com", password="hash")
+        session.add_all([owner, other])
+        session.flush()
+        owner_id = owner.id
+        other_id = other.id
+        session.add(
+            Ticket(
+                code="CH-004",
+                user_id=owner_id,
+                customer_name=owner.name,
+                description="Descrição privada do chamado.",
+            )
+        )
+
+    def invoke(tool, args, user_id, user_name):
+        result = ToolNode([tool]).invoke(
+            {
+                "messages": [
+                    AIMessage(
+                        content="",
+                        tool_calls=[
+                            {
+                                "name": tool.name,
+                                "args": args,
+                                "id": "test-call",
+                                "type": "tool_call",
+                            }
+                        ],
+                    )
+                ],
+                "user_id": user_id,
+                "user_name": user_name,
+            }
+        )
+        return result["messages"][0].content
+
+    owned_result = invoke(
+        ticket_tools.consultar_chamado,
+        {"codigo_chamado": "CH-004"},
+        owner_id,
+        "Dona do chamado",
+    )
+    other_result = invoke(
+        ticket_tools.consultar_chamado,
+        {"codigo_chamado": "CH-004"},
+        other_id,
+        "Outra pessoa",
+    )
+    assert "Descrição privada do chamado." in owned_result
+    assert "não encontrado" in other_result
+
+    result = invoke(
+        ticket_tools.abrir_chamado,
+        {"descricao_problema": "Falha ao acessar o sistema."},
+        owner_id,
+        "Dona do chamado",
     )
     assert result.startswith("Chamado criado com sucesso! Código: CH-")
+    code = result.rsplit("Código: ", 1)[1].rstrip(".")
+    with test_session() as session:
+        ticket = session.scalar(select(Ticket).where(Ticket.code == code))
+        assert ticket is not None
+        assert ticket.user_id == owner_id
+        assert ticket.customer_name == "Dona do chamado"
     engine.dispose()

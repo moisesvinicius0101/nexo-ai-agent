@@ -7,7 +7,7 @@ from ..agents.agent import get_agent
 from ..database import get_db
 from ..limite import limiter
 from ..schemas.chat import MensagemRequest, MensagemResponse
-from ..security import OptionalUserDep
+from ..security import UserDep
 from ..services.chat_service import ChatAgent, processar_mensagem
 
 
@@ -38,7 +38,7 @@ def conversar_com_agente(
     payload: MensagemRequest,
     db: DbSession,
     agente: ChatAgentDep,
-    usuario: OptionalUserDep,
+    usuario: UserDep,
 ) -> MensagemResponse:
     try:
         resposta, ferramentas = processar_mensagem(

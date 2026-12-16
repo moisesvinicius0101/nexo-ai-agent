@@ -2,6 +2,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+import pytest
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import URL
 
@@ -11,7 +12,11 @@ import back.database
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
-def upgrade_database(database_file: Path, monkeypatch) -> Config:
+def upgrade_database(
+    database_file: Path,
+    monkeypatch,
+    revision: str = "head",
+) -> Config:
     database_url = URL.create("sqlite", database=str(database_file))
     monkeypatch.setattr(
         back.database,
@@ -19,7 +24,7 @@ def upgrade_database(database_file: Path, monkeypatch) -> Config:
         database_url.render_as_string(hide_password=False),
     )
     config = Config(str(PROJECT_ROOT / "alembic.ini"))
-    command.upgrade(config, "head")
+    command.upgrade(config, revision)
     return config
 
 
@@ -82,7 +87,7 @@ def test_initial_migration_keeps_legacy_data_and_creates_new_tables(
         )
     legacy_engine.dispose()
 
-    config = upgrade_database(database_file, monkeypatch)
+    config = upgrade_database(database_file, monkeypatch, "0001_initial_schema")
 
     migrated_engine = create_engine(database_url)
     inspector = inspect(migrated_engine)
@@ -100,6 +105,9 @@ def test_initial_migration_keeps_legacy_data_and_creates_new_tables(
         assert connection.scalar(text("SELECT COUNT(*) FROM conversas")) == 1
         assert connection.scalar(text("SELECT COUNT(*) FROM chamados")) == 1
     migrated_engine.dispose()
+
+    with pytest.raises(RuntimeError, match="sem user_id"):
+        command.upgrade(config, "head")
 
     command.downgrade(config, "base")
     retained_engine = create_engine(database_url)

@@ -9,7 +9,7 @@ from ..database import get_db
 from ..limite import limiter
 from ..models import Chat, Message
 from ..schemas.history import MensagemHistorico
-from ..security import OptionalUserDep
+from ..security import UserDep
 
 
 DbSession = Annotated[Session, Depends(get_db)]
@@ -17,8 +17,13 @@ router = APIRouter(tags=["Histórico"])
 
 
 @router.get(
+    "/history/{session_id}",
+    response_model=list[MensagemHistorico],
+)
+@router.get(
     "/historico/{session_id}",
     response_model=list[MensagemHistorico],
+    include_in_schema=False,
 )
 @limiter.limit("60/minute")
 def obter_historico(
@@ -26,15 +31,15 @@ def obter_historico(
     response: Response,
     session_id: UUID,
     db: DbSession,
-    usuario: OptionalUserDep,
+    usuario: UserDep,
 ) -> list[MensagemHistorico]:
-    chat = db.scalar(select(Chat).where(Chat.session_id == str(session_id)))
+    chat = db.scalar(
+        select(Chat).where(
+            Chat.session_id == str(session_id),
+            Chat.user_id == usuario.id,
+        )
+    )
     if chat is None:
-        return []
-
-    if chat.user_id is not None and (
-        usuario is None or chat.user_id != usuario.id
-    ):
         raise HTTPException(status_code=404, detail="Conversa não encontrada.")
 
     mensagens = db.scalars(
