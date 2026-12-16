@@ -121,7 +121,7 @@ uvicorn back.main:app --reload
 ```
 Acesse **`http://127.0.0.1:8000`** para utilizar o chat e **`http://127.0.0.1:8000/docs`** para explorar a documentação interativa (Swagger).
 
-Em produção, o deploy executa `alembic upgrade head` antes de iniciar a API. A migração cria `users`, `chats`, `messages` e `tickets`; também copia dados das tabelas legadas `conversas`, `mensagens` e `chamados`, sem apagá-las. Confira o esquema atual do Neon e faça um backup antes do primeiro deploy.
+Em produção, o deploy executa `alembic upgrade head` antes de iniciar a API. As migrações criam `users`, `chats`, `messages` e `tickets`; também preservam as tabelas legadas. A revisão que exige `tickets.user_id` interrompe a atualização se encontrar chamados sem proprietário. Antes do deploy, confira `SELECT COUNT(*) FROM tickets WHERE user_id IS NULL` e reconcilie cada registro com o usuário correto usando uma fonte confiável; não atribua chamados por suposição. Faça um backup antes de migrar o Neon.
 
 ---
 
@@ -129,8 +129,11 @@ Em produção, o deploy executa `alembic upgrade head` antes de iniciar a API. A
 
 | Método | Rota | Descrição |
 | :--- | :--- | :--- |
-| `POST` | `/api/chat` | Envia uma mensagem (`session_id`, `mensagem`) para o agente e retorna a resposta e ferramentas acionadas. |
-| `GET` | `/historico/{session_id}` | Recupera o histórico da sessão; conversas associadas a usuário exigem o token desse usuário. |
+| `POST` | `/auth/register` | Cria uma conta de usuário. |
+| `POST` | `/auth/login` | Autentica e retorna um token JWT. |
+| `GET` | `/auth/me` | Valida o token e retorna a conta autenticada. |
+| `POST` | `/api/chat` | Exige `Authorization: Bearer <token>` e envia uma mensagem (`session_id`, `mensagem`) ao agente. |
+| `GET` | `/history/{session_id}` | Exige o token do proprietário da conversa para recuperar o histórico. `/historico/{session_id}` permanece como alias compatível. |
 | `GET` | `/health` | Verifica o status da API e a conectividade com o banco de dados. |
 
 ---

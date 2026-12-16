@@ -72,6 +72,7 @@ async def adicionar_cabecalhos_seguros(request: Request, call_next):
     if (
         request.url.path in {"/api/chat", "/chat"}
         or request.url.path.startswith("/historico/")
+        or request.url.path.startswith("/history/")
     ):
         response.headers["Cache-Control"] = "no-store"
     return response

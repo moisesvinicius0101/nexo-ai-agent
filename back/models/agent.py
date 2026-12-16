@@ -24,8 +24,14 @@ class Ticket(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     code: Mapped[str] = mapped_column(String(20), nullable=False)
-    user_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "users.id",
+            name="fk_tickets_user_id_users",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+        index=True,
     )
     customer_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
     description: Mapped[str] = mapped_column(Text, nullable=False)

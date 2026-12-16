@@ -2,7 +2,22 @@ const API_BASE_URL = ["localhost", "127.0.0.1"].includes(window.location.hostnam
   ? ""
   : "https://nexo-suporte-api.onrender.com";
 const WELCOME_MESSAGE = "Olá! Sou o assistente virtual da Nexo. Como posso ajudar você hoje?";
-const SESSION_STORAGE_KEY = "nexo-support-session-id";
+const AUTH_TOKEN_KEY = "nexo-support-access-token";
+const SESSION_STORAGE_KEY_PREFIX = "nexo-support-session-id";
+const authScreen = document.querySelector("#auth-screen");
+const appShell = document.querySelector("#app-shell");
+const authForm = document.querySelector("#auth-form");
+const authNameField = document.querySelector("#auth-name-field");
+const authNameInput = document.querySelector("#auth-name");
+const authEmailInput = document.querySelector("#auth-email");
+const authPasswordInput = document.querySelector("#auth-password");
+const authSubmitButton = document.querySelector("#auth-submit");
+const authTitle = document.querySelector("#auth-title");
+const authDescription = document.querySelector("#auth-description");
+const authError = document.querySelector("#auth-error");
+const passwordHint = document.querySelector("#password-hint");
+const currentUserElement = document.querySelector("#current-user");
+const logoutButton = document.querySelector("#logout");
 const messagesElement = document.querySelector("#messages");
 const form = document.querySelector("#chat-form");
 const input = document.querySelector("#message-input");
@@ -10,9 +25,87 @@ const sendButton = document.querySelector("#send-button");
 const suggestions = document.querySelector("#suggestions");
 const sessionLabel = document.querySelector("#session-label");
 const newChatButton = document.querySelector("#new-chat");
+let accessToken = null;
+let authenticatedUser = null;
+let authMode = "login";
 
 function apiUrl(path) {
   return `${API_BASE_URL.replace(/\/$/, "")}${path}`;
+}
+
+async function apiFetch(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  const response = await fetch(apiUrl(path), { ...options, headers });
+  if (response.status === 401 && accessToken) {
+    clearAuthentication("Sua sessão expirou. Entre novamente para continuar.");
+  }
+  return response;
+}
+
+function apiErrorMessage(data, statusCode) {
+  const detail = data && data.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => item && item.msg)
+      .filter((message) => typeof message === "string");
+    if (messages.length) return messages.join(" ");
+  }
+  return `O servidor respondeu com erro (${statusCode}).`;
+}
+
+function setAuthError(message) {
+  authError.textContent = message;
+  authError.hidden = !message;
+}
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const isRegistering = mode === "register";
+  authTitle.textContent = isRegistering ? "Crie sua conta" : "Entre na sua conta";
+  authDescription.textContent = isRegistering
+    ? "Cadastre-se para conversar com o suporte e acompanhar seus chamados."
+    : "Faça login para conversar com o suporte e acompanhar seus chamados.";
+  authNameField.hidden = !isRegistering;
+  authNameInput.disabled = !isRegistering;
+  authNameInput.required = isRegistering;
+  authPasswordInput.autocomplete = isRegistering ? "new-password" : "current-password";
+  authPasswordInput.minLength = isRegistering ? 12 : 0;
+  passwordHint.hidden = !isRegistering;
+  authSubmitButton.textContent = isRegistering ? "Criar conta" : "Entrar";
+  document.querySelectorAll("[data-auth-mode]").forEach((button) => {
+    const active = button.dataset.authMode === mode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  setAuthError("");
+}
+
+function clearAuthentication(message) {
+  try {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch (error) {
+    console.error("Não foi possível remover o token salvo.", error);
+  }
+  if (authenticatedUser) {
+    try {
+      sessionStorage.removeItem(`${SESSION_STORAGE_KEY_PREFIX}-${authenticatedUser.id}`);
+    } catch (error) {
+      console.warn("Não foi possível remover a sessão local da conversa.", error);
+    }
+  }
+  accessToken = null;
+  authenticatedUser = null;
+  conversation = { sessionId: "", messages: [] };
+  messagesElement.replaceChildren();
+  authScreen.hidden = false;
+  appShell.hidden = true;
+  isLoadingHistory = true;
+  newChatButton.disabled = true;
+  setSending(false);
+  setAuthMode("login");
+  setAuthError(message);
 }
 
 function createSessionId() {
@@ -27,8 +120,9 @@ function createSessionId() {
 }
 
 function getSessionId() {
+  const sessionStorageKey = `${SESSION_STORAGE_KEY_PREFIX}-${authenticatedUser.id}`;
   try {
-    const savedSessionId = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    const savedSessionId = sessionStorage.getItem(sessionStorageKey);
     if (
       savedSessionId &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(savedSessionId)
@@ -46,14 +140,17 @@ function getSessionId() {
 
 function saveSessionId(sessionId) {
   try {
-    sessionStorage.setItem(SESSION_STORAGE_KEY, sessionId);
+    sessionStorage.setItem(
+      `${SESSION_STORAGE_KEY_PREFIX}-${authenticatedUser.id}`,
+      sessionId,
+    );
   } catch (error) {
     console.warn("O navegador não permitiu salvar o identificador da conversa.", error);
   }
 }
 
 let conversation = {
-  sessionId: getSessionId(),
+  sessionId: "",
   messages: [],
 };
 let isSending = false;
@@ -128,9 +225,10 @@ function renderConversation() {
 
 async function loadHistory() {
   try {
-    const response = await fetch(
-      apiUrl(`/historico/${encodeURIComponent(conversation.sessionId)}`),
+    const response = await apiFetch(
+      `/history/${encodeURIComponent(conversation.sessionId)}`,
     );
+    if (response.status === 401) return;
     if (!response.ok) {
       throw new Error(`O servidor respondeu com erro (${response.status}).`);
     }
@@ -152,6 +250,7 @@ async function loadHistory() {
         ferramenta: message.tool_name,
       }));
   } catch (error) {
+    if (!accessToken) return;
     const explanation = error instanceof TypeError
       ? "Não foi possível conectar à API para carregar o histórico."
       : `Não foi possível carregar o histórico: ${error.message}`;
@@ -160,20 +259,22 @@ async function loadHistory() {
       { role: "assistant", content: explanation },
     ];
   } finally {
-    if (conversation.messages.length === 0) {
-      conversation.messages.push({ role: "assistant", content: WELCOME_MESSAGE });
+    if (accessToken) {
+      if (conversation.messages.length === 0) {
+        conversation.messages.push({ role: "assistant", content: WELCOME_MESSAGE });
+      }
+      isLoadingHistory = false;
+      setSending(false);
+      newChatButton.disabled = false;
+      renderConversation();
     }
-    isLoadingHistory = false;
-    setSending(false);
-    newChatButton.disabled = false;
-    renderConversation();
   }
 }
 
 function setSending(sending) {
   isSending = sending;
-  sendButton.disabled = sending || isLoadingHistory;
-  input.disabled = sending || isLoadingHistory;
+  sendButton.disabled = !accessToken || sending || isLoadingHistory;
+  input.disabled = !accessToken || sending || isLoadingHistory;
   sendButton.querySelector("span").textContent = sending ? "Enviando" : "Enviar";
 }
 
@@ -205,7 +306,7 @@ function showTyping() {
 
 async function sendMessage(text) {
   const message = text.trim();
-  if (!message || isSending || isLoadingHistory) return;
+  if (!accessToken || !message || isSending || isLoadingHistory) return;
 
   conversation.messages.push({ role: "user", content: message });
   renderMessage(conversation.messages[conversation.messages.length - 1]);
@@ -215,15 +316,15 @@ async function sendMessage(text) {
   const typing = showTyping();
 
   try {
-    const response = await fetch(apiUrl("/api/chat"), {
+    const response = await apiFetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session_id: conversation.sessionId, mensagem: message }),
     });
+    if (response.status === 401) return;
     const data = await response.json().catch(() => null);
     if (!response.ok) {
-      const detail = data && data.detail;
-      throw new Error(typeof detail === "string" ? detail : `O servidor respondeu com erro (${response.status}).`);
+      throw new Error(apiErrorMessage(data, response.status));
     }
     if (!data || typeof data.resposta !== "string") {
       throw new Error("O servidor retornou uma resposta em formato inesperado.");
@@ -238,6 +339,7 @@ async function sendMessage(text) {
     typing.remove();
     renderMessage(answer);
   } catch (error) {
+    if (!accessToken) return;
     typing.remove();
     const explanation = error instanceof TypeError
       ? "Não foi possível conectar ao servidor. Verifique se a aplicação está em execução e tente novamente."
@@ -272,7 +374,7 @@ suggestions.addEventListener("click", (event) => {
 });
 
 newChatButton.addEventListener("click", () => {
-  if (isSending || isLoadingHistory) return;
+  if (!accessToken || isSending || isLoadingHistory) return;
   const sessionId = createSessionId();
   saveSessionId(sessionId);
   conversation = {
@@ -287,5 +389,120 @@ newChatButton.addEventListener("click", () => {
   input.focus();
 });
 
+document.querySelectorAll("[data-auth-mode]").forEach((button) => {
+  button.addEventListener("click", () => setAuthMode(button.dataset.authMode));
+});
+
+authForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  authSubmitButton.disabled = true;
+  setAuthError("");
+  const email = authEmailInput.value.trim();
+  const password = authPasswordInput.value;
+
+  try {
+    if (authMode === "register") {
+      const registration = await apiFetch("/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: authNameInput.value.trim(),
+          email,
+          password,
+        }),
+      });
+      const registrationData = await registration.json().catch(() => null);
+      if (!registration.ok) {
+        throw new Error(apiErrorMessage(registrationData, registration.status));
+      }
+    }
+
+    const login = await apiFetch("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    const loginData = await login.json().catch(() => null);
+    if (!login.ok) throw new Error(apiErrorMessage(loginData, login.status));
+    if (!loginData || typeof loginData.access_token !== "string") {
+      throw new Error("A API não retornou um token de acesso válido.");
+    }
+
+    accessToken = loginData.access_token;
+    try {
+      localStorage.setItem(AUTH_TOKEN_KEY, accessToken);
+    } catch (error) {
+      accessToken = null;
+      throw new Error("O navegador não permitiu salvar sua sessão com segurança.");
+    }
+
+    const currentUserResponse = await apiFetch("/auth/me");
+    const currentUserData = await currentUserResponse.json().catch(() => null);
+    if (!currentUserResponse.ok) {
+      throw new Error(apiErrorMessage(currentUserData, currentUserResponse.status));
+    }
+    startAuthenticatedApp(currentUserData);
+  } catch (error) {
+    setAuthError(error instanceof Error ? error.message : "Não foi possível entrar.");
+  } finally {
+    authSubmitButton.disabled = false;
+  }
+});
+
+function startAuthenticatedApp(user) {
+  authenticatedUser = user;
+  authScreen.hidden = true;
+  appShell.hidden = false;
+  currentUserElement.textContent = user.name;
+  conversation = {
+    sessionId: getSessionId(),
+    messages: [],
+  };
+  isLoadingHistory = true;
+  setSending(false);
+  newChatButton.disabled = true;
+  loadHistory();
+}
+
+async function initializeAuthentication() {
+  authScreen.hidden = false;
+  appShell.hidden = true;
+  setAuthMode("login");
+
+  let savedToken;
+  try {
+    savedToken = localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch (error) {
+    setAuthError("O navegador bloqueou o armazenamento necessário para manter sua sessão.");
+    return;
+  }
+  if (!savedToken) return;
+
+  accessToken = savedToken;
+  try {
+    const response = await apiFetch("/auth/me");
+    if (response.status === 401) return;
+    const user = await response.json().catch(() => null);
+    if (!response.ok || !user || typeof user.id !== "number") {
+      throw new Error(
+        user ? apiErrorMessage(user, response.status) : "Não foi possível validar sua sessão.",
+      );
+    }
+    startAuthenticatedApp(user);
+  } catch (error) {
+    setAuthError(
+      error instanceof TypeError
+        ? "Não foi possível conectar à API para validar sua sessão."
+        : error instanceof Error
+          ? error.message
+          : "Não foi possível validar sua sessão.",
+    );
+  }
+}
+
+logoutButton.addEventListener("click", () => {
+  clearAuthentication("Você saiu da sua conta.");
+});
+
 newChatButton.disabled = true;
-loadHistory();
+initializeAuthentication();

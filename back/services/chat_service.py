@@ -18,7 +18,7 @@ def processar_mensagem(
     session_id: UUID,
     mensagem: str,
     agente: ChatAgent,
-    usuario: User | None,
+    usuario: User,
 ) -> tuple[str, list[str]]:
     chat = db.scalar(
         select(Chat)
@@ -28,7 +28,7 @@ def processar_mensagem(
     if chat is None:
         chat = Chat(
             session_id=str(session_id),
-            user_id=usuario.id if usuario else None,
+            user_id=usuario.id,
         )
         db.add(chat)
         try:
@@ -43,15 +43,11 @@ def processar_mensagem(
             if chat is None:
                 raise
 
-    if chat.user_id is not None and (
-        usuario is None or chat.user_id != usuario.id
-    ):
+    if chat.user_id != usuario.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Conversa não encontrada.",
         )
-    if chat.user_id is None and usuario is not None:
-        chat.user_id = usuario.id
 
     historico = db.scalars(
         select(Message)
@@ -67,7 +63,13 @@ def processar_mensagem(
     db.add(Message(chat_id=chat_id, role="user", content=mensagem))
     db.commit()
 
-    resultado = agente.invoke({"messages": [*contexto, ("user", mensagem)]})
+    resultado = agente.invoke(
+        {
+            "messages": [*contexto, ("user", mensagem)],
+            "user_id": usuario.id,
+            "user_name": usuario.name,
+        }
+    )
     mensagens = resultado.get("messages")
     if not isinstance(mensagens, list) or not mensagens:
         raise RuntimeError("O agente retornou uma resposta vazia ou inválida.")
