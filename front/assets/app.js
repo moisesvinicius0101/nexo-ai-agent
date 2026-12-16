@@ -229,6 +229,10 @@ async function loadHistory() {
       `/history/${encodeURIComponent(conversation.sessionId)}`,
     );
     if (response.status === 401) return;
+    if (response.status === 404) {
+      conversation.messages = [];
+      return;
+    }
     if (!response.ok) {
       throw new Error(`O servidor respondeu com erro (${response.status}).`);
     }
