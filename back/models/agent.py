@@ -1,22 +1,13 @@
+
 from datetime import datetime, timezone
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from .database import Base
-
+from ..database import Base
 
 def utc_now():
     return datetime.now(timezone.utc)
-
-
-class Usuario(Base):
-    __tablename__ = "usuarios"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    nome: Mapped[str] = mapped_column(String(150), nullable=False)
-    email: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
-
 
 class Chamado(Base):
     __tablename__ = "chamados"

@@ -1,3 +1,5 @@
+
+
 from datetime import datetime
 from datetime import timezone
 from uuid import uuid4
@@ -45,7 +47,7 @@ def abrir_chamado(nome_cliente: str, descricao_problema: str) -> str:
 
     with SessionLocal.begin() as session:
         usuario = session.scalar(
-            select(Usuario).where(func.lower(Usuario.nome) == nome.lower())
+            select(Usuario).where(func.lower(Usuario.id) == nome.lower())
         )
         if usuario is None:
             usuario = Usuario(nome=nome)

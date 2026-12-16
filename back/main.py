@@ -79,66 +79,7 @@ def servir_frontend():
     return FileResponse(FRONT_DIR / "index.html")
 
 
-class MensagemRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    session_id: UUID
-    mensagem: Annotated[
-        str,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=4000),
-    ]
-
-
-class MensagemResponse(BaseModel):
-    resposta: str
-    ferramentas_usadas: list[str]
-
-
-class MensagemHistorico(BaseModel):
-    id: int
-    papel: str
-    conteudo: str
-    ferramenta: str | None
-    criado_em: datetime
-
-
-@app.get("/health", include_in_schema=False)
-def verificar_saude():
-    with SessionLocal() as session:
-        session.execute(text("SELECT 1"))
-    return {"status": "ok"}
-
-
-@app.get("/historico/{session_id}", response_model=list[MensagemHistorico])
-def obter_historico(session_id: UUID):
-    with SessionLocal() as session:
-        conversa = session.scalar(
-            select(Conversa).where(Conversa.session_id == str(session_id))
-        )
-        if conversa is None:
-            return []
-        mensagens = session.scalars(
-            select(Mensagem)
-            .where(Mensagem.conversa_id == conversa.id)
-            .order_by(Mensagem.id)
-        ).all()
-
-    return [
-        MensagemHistorico(
-            id=mensagem.id,
-            papel=mensagem.papel,
-            conteudo=mensagem.conteudo,
-            ferramenta=mensagem.ferramenta,
-            criado_em=(
-                mensagem.criado_em.replace(tzinfo=timezone.utc)
-                if mensagem.criado_em.tzinfo is None
-                else mensagem.criado_em
-            ),
-        )
-        for mensagem in mensagens
-    ]
-
-
+# Coração do endpoint de chat para interagir com o agente de suporte IA
 @app.post("/api/chat", response_model=MensagemResponse)
 @app.post("/chat", response_model=MensagemResponse, include_in_schema=False)
 def conversar_com_agente(payload: MensagemRequest):
