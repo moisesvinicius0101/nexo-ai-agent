@@ -1,4 +1,6 @@
-const API_BASE_URL = "https://nexo-suporte-api.onrender.com";
+const API_BASE_URL = ["localhost", "127.0.0.1"].includes(window.location.hostname)
+  ? ""
+  : "https://nexo-suporte-api.onrender.com";
 const WELCOME_MESSAGE = "Olá! Sou o assistente virtual da Nexo. Como posso ajudar você hoje?";
 const SESSION_STORAGE_KEY = "nexo-support-session-id";
 const messagesElement = document.querySelector("#messages");
@@ -141,13 +143,13 @@ async function loadHistory() {
       .filter(
         (message) =>
           message &&
-          ["user", "assistant", "tool"].includes(message.papel) &&
-          typeof message.conteudo === "string",
+          ["user", "assistant", "tool"].includes(message.role) &&
+          typeof message.content === "string",
       )
       .map((message) => ({
-        role: message.papel,
-        content: message.conteudo,
-        ferramenta: message.ferramenta,
+        role: message.role,
+        content: message.content,
+        ferramenta: message.tool_name,
       }));
   } catch (error) {
     const explanation = error instanceof TypeError

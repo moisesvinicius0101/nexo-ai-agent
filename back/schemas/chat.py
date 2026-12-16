@@ -1,9 +1,9 @@
 
-from datetime import datetime
 from typing import Annotated
-from pydantic import BaseModel, ConfigDict
-from pydantic.constraints import StringConstraints
 from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
 
 class MensagemRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -18,11 +18,3 @@ class MensagemRequest(BaseModel):
 class MensagemResponse(BaseModel):
     resposta: str
     ferramentas_usadas: list[str]
-
-
-class MensagemHistorico(BaseModel):
-    id: int
-    papel: str
-    conteudo: str
-    ferramenta: str | None
-    criado_em: datetime

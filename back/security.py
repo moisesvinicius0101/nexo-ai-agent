@@ -49,36 +49,57 @@ def create_access_token(user_id: int) -> str:
     )
 
 
-def get_current_user(
-    credentials: _BearerCredentials,
-    db: _DatabaseSession,
-) -> User:
-    unauthorized = HTTPException(
+def _unauthorized() -> HTTPException:
+    return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Credenciais inválidas ou token expirado.",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    if credentials is None:
-        raise unauthorized
 
+
+def _user_from_credentials(
+    credentials: HTTPAuthorizationCredentials,
+    db: Session,
+) -> User:
     try:
         claims = jwt.decode(
             credentials.credentials,
             settings.secret_key.get_secret_value(),
             algorithms=[settings.algorithm],
-            options={"require": ["exp", "sub", "type"]},
+            options={"require": ["exp", "iat", "sub", "type"]},
         )
         if claims.get("type") != "access":
-            raise unauthorized
+            raise _unauthorized()
         user_id = int(claims["sub"])
+        if user_id <= 0:
+            raise _unauthorized()
     except (jwt.InvalidTokenError, TypeError, ValueError) as error:
-        raise unauthorized from error
+        raise _unauthorized() from error
 
     user = db.get(User, user_id)
     if user is None:
-        raise unauthorized
+        raise _unauthorized()
 
     return user
 
 
+def get_current_user(
+    credentials: _BearerCredentials,
+    db: _DatabaseSession,
+) -> User:
+    if credentials is None:
+        raise _unauthorized()
+    return _user_from_credentials(credentials, db)
+
+
+def get_optional_current_user(
+    credentials: _BearerCredentials,
+    db: _DatabaseSession,
+) -> User | None:
+    if credentials is None:
+        return None
+    return _user_from_credentials(credentials, db)
+
+
 UserDep = Annotated[User, Depends(get_current_user)]
+OptionalUserDep = Annotated[User | None, Depends(get_optional_current_user)]
